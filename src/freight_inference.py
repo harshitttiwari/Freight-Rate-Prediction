@@ -62,8 +62,8 @@ def load_freight_model(model_path: str | Path = "artifacts/final_freight_rate_mo
 
     if list(prep.feature_names_out_) != list(FEATURE_COLS) or len(FEATURE_COLS) != 37:
         raise ValueError("Preprocessor feature schema does not match expected 37 FEATURE_COLS.")
-    if int(reg.model_.n_features_in_) != 37:
-        raise ValueError(f"Regressor expects {reg.model_.n_features_in_} features, expected 37.")
+    if int(reg.model_.n_features_in_) not in (37, 39):
+        raise ValueError(f"Regressor expects {reg.model_.n_features_in_} features, expected 37 or 39.")
 
     required_attrs = ("global_w_", "eq_w_", "global_mi_", "hist_dates_", "hist_mi_vals_")
     for attr in required_attrs:

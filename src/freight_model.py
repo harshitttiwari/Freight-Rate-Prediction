@@ -6,6 +6,7 @@ import numpy as np
 import pandas as pd
 import lightgbm as lgb
 from sklearn.base import BaseEstimator, RegressorMixin, TransformerMixin
+from sklearn.cluster import KMeans
 from sklearn.model_selection import TimeSeriesSplit
 
 FEATURE_COLS = [
@@ -150,6 +151,30 @@ class FreightFeaturePreprocessor(BaseEstimator, TransformerMixin):
             df.loc[missing_mi_mask, "market_index"] = imputed_mi
 
         return add_features(df)[FEATURE_COLS]
+
+
+class KMeansZoneTransformer(BaseEstimator, TransformerMixin):
+    """Add unsupervised K-Means geographic pickup/delivery zone IDs."""
+
+    def __init__(self, n_clusters=12, random_state=42):
+        self.n_clusters = n_clusters
+        self.random_state = random_state
+
+    def fit(self, X: pd.DataFrame, y=None):
+        coords = np.vstack([
+            X[["pickup_lat", "pickup_lon"]].to_numpy(),
+            X[["delivery_lat", "delivery_lon"]].to_numpy(),
+        ])
+        self.km_ = KMeans(
+            n_clusters=self.n_clusters, random_state=self.random_state, n_init=10
+        ).fit(coords)
+        return self
+
+    def transform(self, X: pd.DataFrame) -> pd.DataFrame:
+        out = X.copy()
+        out["pickup_zone"] = self.km_.predict(out[["pickup_lat", "pickup_lon"]].to_numpy())
+        out["delivery_zone"] = self.km_.predict(out[["delivery_lat", "delivery_lon"]].to_numpy())
+        return out
 
 
 class FreightRatePerMileRegressor(BaseEstimator, RegressorMixin):

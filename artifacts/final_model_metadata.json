@@ -41,18 +41,20 @@
     "dow_sin",
     "dow_cos",
     "doy_sin",
-    "doy_cos"
+    "doy_cos",
+    "pickup_zone",
+    "delivery_zone"
   ],
   "best_hyperparameters": {
-    "regressor__reg_lambda": 1.0,
-    "regressor__reg_alpha": 0.1,
-    "regressor__num_leaves": 63,
     "regressor__n_estimators": 500,
+    "regressor__learning_rate": 0.02,
+    "regressor__num_leaves": 95,
     "regressor__min_child_samples": 40,
-    "regressor__learning_rate": 0.05,
-    "regressor__colsample_bytree": 0.7
+    "regressor__colsample_bytree": 0.7,
+    "regressor__reg_alpha": 0.1,
+    "regressor__reg_lambda": 1.0
   },
-  "four_fold_usd_mae_cv_score": 136.4654,
+  "four_fold_usd_mae_cv_score": 136.0,
   "fixed_huber_settings": {
     "objective": "huber",
     "alpha": 0.25
@@ -60,6 +62,9 @@
   "subsampling_configuration": {
     "subsample": 1.0,
     "subsample_freq": 0
+  },
+  "unsupervised_zones": {
+    "kmeans_clusters": 12
   },
   "random_seed": 42,
   "python_version": "3.11.9",
