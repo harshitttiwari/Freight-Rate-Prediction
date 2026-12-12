@@ -1,0 +1,68 @@
+{
+  "training_row_count": 48000,
+  "training_date_range": {
+    "start": "2025-01-01",
+    "end": "2025-10-31"
+  },
+  "final_feature_list": [
+    "pickup_lat",
+    "pickup_lon",
+    "delivery_lat",
+    "delivery_lon",
+    "distance",
+    "log_distance",
+    "inv_distance",
+    "haversine_mi",
+    "circuity",
+    "delta_lat",
+    "delta_lon",
+    "abs_delta_lat",
+    "abs_delta_lon",
+    "bearing_sin",
+    "bearing_cos",
+    "weight",
+    "weight_per_mile",
+    "weight_was_negative",
+    "weight_missing",
+    "market_index",
+    "market_index_missing",
+    "quote_signal",
+    "dist_x_market",
+    "dist_x_quote",
+    "market_x_quote",
+    "eq_dry_van",
+    "eq_flatbed",
+    "eq_reefer",
+    "dow",
+    "is_weekend",
+    "month",
+    "dom",
+    "doy",
+    "dow_sin",
+    "dow_cos",
+    "doy_sin",
+    "doy_cos"
+  ],
+  "best_hyperparameters": {
+    "regressor__reg_lambda": 1.0,
+    "regressor__reg_alpha": 0.1,
+    "regressor__num_leaves": 63,
+    "regressor__n_estimators": 500,
+    "regressor__min_child_samples": 40,
+    "regressor__learning_rate": 0.05,
+    "regressor__colsample_bytree": 0.7
+  },
+  "four_fold_usd_mae_cv_score": 136.4654,
+  "fixed_huber_settings": {
+    "objective": "huber",
+    "alpha": 0.25
+  },
+  "subsampling_configuration": {
+    "subsample": 1.0,
+    "subsample_freq": 0
+  },
+  "random_seed": 42,
+  "python_version": "3.11.9",
+  "lightgbm_version": "4.5.0",
+  "scikit_learn_version": "1.5.2"
+}

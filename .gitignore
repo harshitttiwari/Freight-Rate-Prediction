@@ -1,0 +1,28 @@
+# Raw & confidential assessment data (never commit)
+data/
+*.csv
+!predictions/validation_predictions.csv
+!predictions/december_chart_predictions.csv
+score.py
+*.pdf
+!reports/freight_rate_prediction_report.pdf
+
+# Python cache & environments
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+env/
+
+# Jupyter & IDE
+.ipynb_checkpoints/
+.vscode/
+.idea/
+
+# Secrets & OS
+.env
+*.key
+*.pem
+.DS_Store
+Thumbs.db
