@@ -1,6 +1,6 @@
 # Freight Rate Prediction — Spotter ML Engineer Assessment
 
-Clean, reproducible machine learning pipeline for predicting trucking freight load rates (`posted_rate` in USD) across US lanes, built with leak-free chronological date-based validation, unsupervised K-Means geographic zones, and Huber-loss LightGBM (`rate_per_mile` target with USD price reconstruction).
+Clean, modular machine learning pipeline for predicting trucking freight load rates (`posted_rate` in USD) across US lanes, built with leak-free chronological expanding date-based CV, `KMeans(12)` spatial zones, `rate_per_mile` target modeling, and Huber-loss LightGBM.
 
 ---
 
@@ -10,18 +10,18 @@ Clean, reproducible machine learning pipeline for predicting trucking freight lo
 freight-rate-prediction/
 ├── README.md
 ├── requirements.txt
+├── run_pipeline.py                   # End-to-end CLI runner (CV -> train -> predict -> score.py)
 ├── .gitignore
 ├── src/
 │   ├── __init__.py
-│   ├── freight_model.py              # Feature preprocessor, KMeans zones, regressor, date splitter
-│   └── freight_inference.py          # Model loader, city lookup, schema verification
-├── artifacts/
-│   ├── final_freight_rate_model.joblib
-│   └── final_model_metadata.json
+│   ├── data_preprocessing.py         # Data loading, extreme outlier filtering, December lookup
+│   ├── splitting.py                  # 4-fold expanding chronological date-based splitter
+│   ├── model_training.py             # UnifiedFreightPreprocessor + Huber LightGBM pipeline
+│   └── prediction.py                 # Rate reconstruction, clipping, CSV export & score.py
 ├── notebooks/
-│   └── main.ipynb                    # Complete end-to-end pipeline (Stages 1–6)
+│   └── main.ipynb                    # EDA, correlation analysis, MLP/LSTM/LightGBM benchmarks & CV
 ├── predictions/
-│   ├── validation_predictions.csv
+│   ├── validation_predictions.csv    # 12,000 final predictions (load_id,predicted_rate)
 │   └── december_chart_predictions.csv
 ├── reports/
 │   ├── freight_rate_prediction_report.pdf
@@ -33,63 +33,37 @@ freight-rate-prediction/
     └── submission_manifest.md
 ```
 
-*(Note: Raw assessment datasets and the supplied `score.py` are excluded from version control for confidentiality.)*
+*(Raw assessment CSVs and `score.py` are excluded from version control per `.gitignore`.)*
 
 ---
 
-## 2. Dataset Overview
+## 2. Dataset & Data Quality Findings
 
-* **Historical development data (`48,000` rows, `2025-01-01` → `2025-10-31`):** `14` columns (`load_id`, `pickup`, `delivery`, `pickup_lat`, `pickup_lon`, `delivery_lat`, `delivery_lon`, `distance`, `equipment`, `weight`, `date`, `market_index`, `quote_signal`, target `posted_rate`).
-* **Validation data (`12,000` rows, `2025-11-01` → `2025-12-31`):** Same `13` input columns without `posted_rate`; includes `8` unseen cities (`12.06%` of rows) and a lower `market_index` regime (`~0.927` mean vs `1.083` in train).
-* **December chart inputs (`31` rows, `2025-12-01` → `2025-12-31`):** Fixed route (`Lexington` → `Fort Wayne`, `360` miles, `Dry Van`, `32,000` lb) with only `date` varying (omits coordinates, `market_index`, and `quote_signal`).
-
----
-
-## 3. Technical Pipeline (`notebooks/main.ipynb`)
-
-1. **Stage 1 — EDA:** Audited missing values (`weight`, `market_index`), `292` sign-flipped negative weights in train (`145` in val), `8` unseen cities in validation, `~1.4%–1.5%` extreme tail rates (`< $1.30/mi` or `> $4.00/mi`), covariance/correlation, and full-year (`Jan–Dec`) trends.
-2. **Stages 2–4 — Cleaning, Date Splits & Feature Engineering (`39` features):**
-   * `make_date_splits()` splits chronologically on unique calendar dates (4 expanding folds, zero date overlap).
-   * `FreightFeaturePreprocessor` fits weight medians (by equipment + global) and historical daily `market_index` medians strictly on training folds, flags negative/missing values, fixes negative weights with `abs()`, and engineers `37` spatial, calendar, equipment, and interaction features.
-   * `KMeansZoneTransformer` adds `2` unsupervised geographic cluster IDs (`pickup_zone`, `delivery_zone`, `k = 12`).
-3. **Stage 5 — Model Family Comparison & Tuning:**
-   * Compared `SVM (LinearSVR)` (`$140.96` MAE), `Bagging (RandomForest)` (`$124.16` MAE), `Boosting (LightGBM Huber)` (`$113.16` MAE), and `Boosting (LightGBM + KMeans Zones)` (**`$112.93` MAE**, `4.75%` MAPE) on Fold 4 (`Sep–Oct 2025`).
-   * Tuned via `RandomizedSearchCV` (`12` candidates × `4` date-based folds) optimizing reconstructed USD MAE directly.
-4. **Stage 6 — Final Fit, Predictions & Scoring:**
-   * Refitted on all `48,000` rows, generated `12,000` validation predictions (`mean = $2,353.77`) and `31` December predictions (`$804.62–$808.19`, `mean = $807.04`), and validated with `score.py` (`exit code 0`).
+* **Development data (`48,000` rows, `2025-01-01` → `2025-10-31`):** `14` columns including `pickup`/`delivery`, coordinates, `distance`, `equipment`, `weight`, `date`, `market_index`, `quote_signal`, and target `posted_rate`.
+* **Validation data (`12,000` rows, `2025-11-01` → `2025-12-31`):** `13` input columns (no `posted_rate`), includes `8` unseen cities (`Allentown`, `Charlotte`, `Chicago`, `Jackson`, `Knoxville`, `Laredo`, `Norfolk`, `San Diego`).
+* **Data quality fixes:**
+  * `weight`: `292` negative values in train (`145` in val) and `300` nulls (`165` in val) → converted negatives to `NaN`, added `weight_missing` flag, and imputed with fold-local training median.
+  * `market_index`: `374` nulls in train (`249` in val) → imputed with fold-local same-day median (fallback to training median) + `market_index_missing` flag.
+  * Extreme `rate_per_mile` noise (`< $1.00/mi` or `> $5.00/mi`) → filtered only on training folds while keeping validation folds completely unfiltered.
 
 ---
 
-## 4. Final Model & Evaluation
+## 3. Validation Strategy & Results
 
-* **Final Hyperparameters (`artifacts/final_model_metadata.json`):**
-  * Tuned: `n_estimators=500`, `learning_rate=0.02`, `num_leaves=95`, `min_child_samples=40`, `colsample_bytree=0.7`, `reg_alpha=0.1`, `reg_lambda=1.0`
-  * Fixed: `objective="huber"`, `alpha=0.25`, `subsample=1.0`, `subsample_freq=0`, `kmeans_clusters=12`, `random_state=42`
-* **Fold 4 (`Sep–Oct 2025`) Holdout Comparison:** `MAE = $112.93` | `RMSE = $640.43` | `MAPE = 4.75%`
-* **4-Fold Date CV USD MAE (`48,000` rows):** **`$136.00`** *(model-selection CV score, not an independent test score)*.
-* **Official Scorer (`score.py`):** Exit code `0`; validated `12,000` predictions and `31` December predictions and generated `scorer_results/candidate_december.png`.
+* **Splitting (`src/splitting.py`):** 4-fold expanding chronological CV on unique calendar dates (`make_date_splits()`), ensuring zero date leakage.
+* **Model (`src/model_training.py`):** `UnifiedFreightPreprocessor` (`KMeans(12)` spatial clusters, `log_distance`, `inv_distance`, `sin`/`cos` `day_of_year`, smoothed target encoding on `pickup`/`delivery`/`lane`, `equipment` one-hot) + `LGBMRegressor(objective='huber', n_estimators=600, learning_rate=0.03, num_leaves=63, subsample=0.8, colsample_bytree=0.8)` predicting `rate_per_mile`.
+* **4-Fold Expanding Date CV (unfiltered validation folds):**
+  * Fold 1: **`$195.17`** | Fold 2: **`$128.45`** | Fold 3: **`$124.39`** | Fold 4 (`Sep–Oct 2025`): **`$108.26`**
+  * **4-Fold Date CV Mean USD MAE:** **`$139.07`**
+* **Model Comparison (Sep–Oct holdout, `9,523` rows):** Huber LightGBM `rate_per_mile` (`$113.90` MAE, `4.77%` MAPE) outperformed MLP (`$148.09` MAE), baseline LightGBM (`$160.29` MAE), and PyTorch LSTM (`$180.42` MAE).
 
 ---
 
-## 5. Installation & Reproducibility
-
-Tested on **Python 3.11.9**:
+## 4. Run Instructions
 
 ```bash
 python -m pip install -r requirements.txt
+python run_pipeline.py
 ```
 
-Load the persisted pipeline from the repository root with `src` on `PYTHONPATH`:
-
-```powershell
-$env:PYTHONPATH = "src"
-python -c "from freight_inference import load_freight_model; pipe = load_freight_model('artifacts/final_freight_rate_model.joblib'); print('Loaded OK')"
-```
-
----
-
-## 6. Limitations
-
-* **Extreme freight-price tail:** `~1.4%–1.5%` of loads exhibit `~0.30×` or `~3.33×` rates relative to standard pricing (`ROC-AUC = 0.5146` from input features), reflecting unobserved operational/contractual factors not present in the dataset.
-* **December fallback assumptions:** Because `december-chart-inputs.csv` omits `market_index` and `quote_signal`, predictions use training-derived fallbacks (`market_index = 0.98880` from `2025-10-31`, `quote_signal = 2.05575` training median), so the `$804.62–$808.19` variation reflects calendar features rather than observed December market swings.
-* **Final test accuracy:** `score.py` performs structural and constraint validation only; final validation accuracy metrics are calculated by Spotter after submission.
+`run_pipeline.py` runs 4-fold CV, fits the final pipeline, exports `predictions/validation_predictions.csv` (`12,000` rows, mean `$2,362.74`) and `predictions/december_chart_predictions.csv` (`31` rows, `$807.90–$808.98`, mean `$808.38`), and runs `score.py` (`exit code 0`, creating `scorer_results/candidate_december.png`).
